@@ -1,0 +1,32 @@
+
+# Please enter the commit message for your changes. Lines starting
+# with '#' will be ignored, and an empty message aborts the commit.
+#
+# On branch main
+# Changes to be committed:
+#	modified:   App.tsx
+#	modified:   ios/Podfile.lock
+#	modified:   ios/otf.xcodeproj/project.pbxproj
+#	modified:   package-lock.json
+#	modified:   package.json
+#	new file:   src/assets/images/background.png
+#	new file:   src/components/CustomHeader.tsx
+#	new file:   src/components/FilterPills.tsx
+#	new file:   src/constants/colors.ts
+#	new file:   src/navigation/AuthNavigator.tsx
+#	new file:   src/navigation/RootNavigator.tsx
+#	new file:   src/navigation/TabNavigator.tsx
+#	new file:   src/screens/AddPlayersToTeamScreen.tsx
+#	new file:   src/screens/AuthScreen.tsx
+#	new file:   src/screens/CreateTeamScreen.tsx
+#	new file:   src/screens/FunplayScreen.tsx
+#	new file:   src/screens/MatchScreen.tsx
+#	new file:   src/screens/ProfileScreen.tsx
+#	new file:   src/screens/RankingScreen.tsx
+#	new file:   src/screens/RegisterScreen.tsx
+#	new file:   src/screens/TeamScreen.tsx
+#	new file:   src/screens/TeamsScreen.tsx
+#	new file:   src/screens/match/AllMatchesView.tsx
+#	new file:   src/screens/match/LiveMatchView.tsx
+#	new file:   src/screens/match/MyMatchesView.tsx
+#
