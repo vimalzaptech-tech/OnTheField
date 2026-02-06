@@ -7,7 +7,7 @@ import CreateTeamScreen from '../screens/CreateTeamScreen';
 
 export type AuthStackParamList = {
     Auth: undefined;
-    Register: undefined;
+    Register: { phoneNumber?: string };
     CreateTeam: undefined;
 };
 

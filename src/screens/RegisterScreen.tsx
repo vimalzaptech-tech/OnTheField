@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { AuthStackParamList } from "../navigation/AuthNavigator";
 import {
     View,
     Text,
@@ -11,24 +12,33 @@ import {
     Platform,
     KeyboardAvoidingView,
     ScrollView,
+    ActivityIndicator,
 } from "react-native";
+import Toast from 'react-native-toast-message';
 
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import LinearGradient from "react-native-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS } from "../constants/colors";
+import { authService } from '../api/services';
+import { storage } from '../api/utils/storage';
 
 const { width } = Dimensions.get("window");
 
 const RegisterScreen = () => {
     const navigation = useNavigation();
+    const route = useRoute<RouteProp<AuthStackParamList, 'Register'>>();
     const insets = useSafeAreaInsets();
+
+    // Get phone number from route params
+    const phoneNumber = route.params?.phoneNumber;
 
     const [jerseyName, setJerseyName] = useState("");
     const [jerseyNumber, setJerseyNumber] = useState("");
     const [dob, setDob] = useState("");
     const [email, setEmail] = useState("");
     const [gender, setGender] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
     const [isPickerVisible, setPickerVisible] = useState(false);
 
@@ -49,25 +59,97 @@ const RegisterScreen = () => {
         hidePicker();
     };
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
+        // Validate all fields
         if (!jerseyName || !jerseyNumber || !dob || !gender || !email) {
-            alert("Please fill all fields");
+            Toast.show({
+                type: 'error',
+                text1: 'Missing Fields',
+                text2: 'Please fill all required fields',
+                position: 'top',
+            });
             return;
         }
 
-        console.log({
-            jerseyName,
-            jerseyNumber,
-            dob,
-            gender,
-            email,
-        });
+        // Validate phone number
+        if (!phoneNumber) {
+            Toast.show({
+                type: 'error',
+                text1: 'Error',
+                text2: 'Phone number is missing',
+                position: 'top',
+            });
+            return;
+        }
 
-        // @ts-ignore
-        navigation.reset({
-            index: 0,
-            routes: [{ name: "MainTabs" }],
-        });
+        try {
+            setIsLoading(true);
+
+            // Call register API
+            const response = await authService.register({
+                phone: "+91" + phoneNumber,
+                jerseyName,
+                jerseyNumber,
+                email,
+                gender,
+                dob,
+            });
+
+            if (response.success) {
+                // Save token and user data if provided
+                if (response.token) {
+                    await storage.saveToken(response.token);
+                    console.log('JWT token saved');
+                }
+
+                if (response.user) {
+                    await storage.saveUserData(response.user);
+                    console.log('User data saved:', response.user);
+                }
+
+                // Show success toast
+                Toast.show({
+                    type: 'success',
+                    text1: 'Success',
+                    text2: 'Registration completed successfully',
+                    position: 'top',
+                });
+
+                // Navigate to main app
+                // @ts-ignore
+                navigation.reset({
+                    index: 0,
+                    routes: [{ name: "MainTabs" }],
+                });
+            } else {
+                // Show error if API returns success: false
+                Toast.show({
+                    type: 'error',
+                    text1: 'Registration Failed',
+                    text2: response.message || 'Failed to register',
+                    position: 'top',
+                });
+            }
+        } catch (error: any) {
+            console.error('Register error:', error);
+
+            // Extract error message
+            let errorMessage = 'Failed to register. Please try again.';
+            if (error.response?.data?.message) {
+                errorMessage = error.response.data.message;
+            } else if (error.message) {
+                errorMessage = error.message;
+            }
+
+            Toast.show({
+                type: 'error',
+                text1: 'Error',
+                text2: errorMessage,
+                position: 'top',
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -219,12 +301,17 @@ const RegisterScreen = () => {
 
                         {/* Submit */}
                         <TouchableOpacity
-                            style={styles.primaryButton}
+                            style={[styles.primaryButton, isLoading && { opacity: 0.6 }]}
                             onPress={handleSubmit}
+                            disabled={isLoading}
                         >
-                            <Text style={styles.primaryButtonText}>
-                                Join OnTheField →
-                            </Text>
+                            {isLoading ? (
+                                <ActivityIndicator color={COLORS.white} />
+                            ) : (
+                                <Text style={styles.primaryButtonText}>
+                                    Join OnTheField →
+                                </Text>
+                            )}
                         </TouchableOpacity>
                     </View>
 

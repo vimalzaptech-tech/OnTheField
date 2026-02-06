@@ -11,11 +11,14 @@ import {
     KeyboardAvoidingView,
     Alert,
     ImageBackground,
+    ActivityIndicator,
 } from 'react-native';
+import Toast from 'react-native-toast-message';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../constants/colors';
-
+import { authService } from '../api/services';
+import { storage } from '../api/utils/storage';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
 import { AuthStackParamList } from '../navigation/AuthNavigator';
 
@@ -27,16 +30,64 @@ const AuthScreen = () => {
     const [phoneNumber, setPhoneNumber] = useState('');
     const [showOtp, setShowOtp] = useState(false);
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
+    const [isLoading, setIsLoading] = useState(false);
     const otpRefs = useRef<Array<TextInput | null>>([]);
 
-    const handleGetAccessCode = () => {
+    const handleGetAccessCode = async () => {
         // Validate phone number (must be exactly 10 digits)
         const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
         if (cleanNumber.length !== 10) {
             Alert.alert('Invalid Number', 'Please enter a valid 10-digit mobile number.');
             return;
         }
-        setShowOtp(true);
+
+        try {
+            setIsLoading(true);
+
+            // Call API to send OTP
+            const response = await authService.sendOtp("+91" + cleanNumber);
+
+            if (response.success) {
+                // Show success toast
+                Toast.show({
+                    type: 'success',
+                    text1: 'OTP Sent',
+                    text2: `OTP has been sent to ${cleanNumber}`,
+                    position: 'top',
+                    visibilityTime: 3000,
+                });
+
+                // Show OTP input screen
+                setShowOtp(true);
+            } else {
+                // Show error if API returns success: false
+                Toast.show({
+                    type: 'error',
+                    text1: 'Failed',
+                    text2: response.message || 'Failed to send OTP',
+                    position: 'top',
+                });
+            }
+        } catch (error: any) {
+            console.error('Send OTP error:', error);
+
+            // Extract error message
+            let errorMessage = 'Failed to send OTP. Please try again.';
+            if (error.response?.data?.message) {
+                errorMessage = error.response.data.message;
+            } else if (error.message) {
+                errorMessage = error.message;
+            }
+
+            Toast.show({
+                type: 'error',
+                text1: 'Error',
+                text2: errorMessage,
+                position: 'top',
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleOtpChange = (text: string, index: number) => {
@@ -57,14 +108,84 @@ const AuthScreen = () => {
         }
     };
 
-    const handleVerifyOtp = () => {
+    const handleVerifyOtp = async () => {
         const otpCode = otp.join('');
         if (otpCode.length !== 6) {
             Alert.alert('Invalid OTP', 'Please enter a 6-digit code.');
             return;
         }
-        // Navigate to Register Screen
-        navigation.navigate('Register');
+
+        try {
+            setIsLoading(true);
+
+            // Get phone number with country code
+            const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
+            const fullPhone = "+91" + cleanNumber;
+
+            // Call API to verify OTP
+            const response = await authService.verifyOtp(fullPhone, otpCode);
+            console.log("response", response);
+
+            if (response.success) {
+                // Save token and user data if provided
+                if (response.token) {
+                    await storage.saveToken(response.token);
+                    console.log('JWT token saved');
+                }
+
+                if (response.user) {
+                    await storage.saveUserData(response.user);
+                    console.log('User data saved:', response.user);
+                }
+
+                // Show success toast
+                Toast.show({
+                    type: 'success',
+                    text1: 'Success',
+                    text2: 'OTP verified successfully',
+                    position: 'top',
+                });
+
+                // Navigate based on registration status
+                if (response.user.isRegistered) {
+                    // User is registered, go to home screen
+                    console.log('User is registered, navigating to MainTabs');
+                    // @ts-ignore
+                    navigation.navigate('MainTabs');
+                } else {
+                    // User is not registered, go to register screen
+                    console.log('User not registered, navigating to Register');
+                    navigation.navigate('Register', { phoneNumber });
+                }
+            } else {
+                // Show error if API returns success: false
+                Toast.show({
+                    type: 'error',
+                    text1: 'Verification Failed',
+                    text2: response.message || 'Invalid OTP',
+                    position: 'top',
+                });
+            }
+        } catch (error: any) {
+            console.error('Verify OTP error:', error);
+
+            // Extract error message
+            let errorMessage = 'Failed to verify OTP. Please try again.';
+            if (error.response?.data?.message) {
+                errorMessage = error.response.data.message;
+            } else if (error.message) {
+                errorMessage = error.message;
+            }
+
+            Toast.show({
+                type: 'error',
+                text1: 'Error',
+                text2: errorMessage,
+                position: 'top',
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleResendOtp = () => {
@@ -121,18 +242,23 @@ const AuthScreen = () => {
                             </View>
 
                             <TouchableOpacity
-                                style={styles.primaryButton}
+                                style={[styles.primaryButton, isLoading && { opacity: 0.6 }]}
                                 onPress={handleGetAccessCode}
+                                disabled={isLoading}
                             >
-                                <Text style={styles.primaryButtonText}>Get Access Code  →</Text>
+                                {isLoading ? (
+                                    <ActivityIndicator color={COLORS.white} />
+                                ) : (
+                                    <Text style={styles.primaryButtonText}>Get Access Code  →</Text>
+                                )}
                             </TouchableOpacity>
 
 
                         </>
                     ) : (
                         <>
-                            <Text style={styles.inputLabel}>ENTER 6-DIGIT CODE</Text>
-                            <Text style={styles.inputLabel}>send on {phoneNumber} <TouchableOpacity onPress={() => setShowOtp(false)}><Text style={styles.linkText}>Change</Text></TouchableOpacity></Text>
+                            <Text style={styles.inputLabel}>ENTER 6-DIGIT CODE.  <Text style={styles.inputLabel1}>send on {phoneNumber} <TouchableOpacity onPress={() => setShowOtp(false)}><Text style={styles.linkText}>Change</Text></TouchableOpacity></Text></Text>
+
 
                             <View style={styles.otpContainer}>
                                 {otp.map((digit, index) => (
@@ -151,10 +277,15 @@ const AuthScreen = () => {
                             </View>
 
                             <TouchableOpacity
-                                style={styles.primaryButton}
+                                style={[styles.primaryButton, isLoading && { opacity: 0.6 }]}
                                 onPress={handleVerifyOtp}
+                                disabled={isLoading}
                             >
-                                <Text style={styles.primaryButtonText}>Verify Access Code</Text>
+                                {isLoading ? (
+                                    <ActivityIndicator color={COLORS.white} />
+                                ) : (
+                                    <Text style={styles.primaryButtonText}>Verify Access Code</Text>
+                                )}
                             </TouchableOpacity>
 
                             <TouchableOpacity onPress={handleResendOtp} style={styles.resendContainer}>
@@ -224,6 +355,13 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: COLORS.text.link,
         fontWeight: '700',
+        marginBottom: 8,
+        textTransform: 'uppercase',
+    },
+    inputLabel1: {
+        fontSize: 10,
+        color: COLORS.text.primary,
+        fontWeight: '400',
         marginBottom: 8,
         textTransform: 'uppercase',
     },
@@ -330,8 +468,9 @@ const styles = StyleSheet.create({
         fontSize: 14
     },
     linkText: {
-        color: COLORS.text.link,
-        fontWeight: '600'
+        color: COLORS.text.secondary,
+        fontWeight: '600',
+        textDecorationLine: 'underline'
     },
     // OTP Styles
     otpContainer: {
